@@ -1,0 +1,1470 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <title>VR Dental Simulator — Kasus Karies Gigi</title>
+
+    <!-- A-Frame -->
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: Arial, sans-serif;
+      }
+      #loading {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        background: #8dd9ff;
+        color: #00475f;
+        font-size: 20px;
+        z-index: 10;
+        flex-direction: column;
+      }
+      #progress-bar {
+        width: 300px;
+        height: 20px;
+        background: #e0e0e0;
+        border-radius: 10px;
+        margin-top: 20px;
+        overflow: hidden;
+      }
+      #progress {
+        height: 100%;
+        background: #00475f;
+        width: 0%;
+        transition: width 0.3s;
+      }
+      #info-panel {
+        position: absolute;
+        top: 20px;
+        left: 20px;
+        background: rgba(255, 255, 255, 0.9);
+        padding: 15px;
+        border-radius: 10px;
+        max-width: 300px;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        z-index: 5;
+      }
+      #info-panel h3 {
+        margin-top: 0;
+        color: #00475f;
+      }
+      #karies-count {
+        font-weight: bold;
+        color: #d32f2f;
+      }
+      #cursor-info {
+        position: absolute;
+        bottom: 20px;
+        left: 20px;
+        background: rgba(255, 255, 255, 0.9);
+        padding: 10px;
+        border-radius: 5px;
+        font-size: 14px;
+      }
+      #vr-info {
+        position: absolute;
+        bottom: 20px;
+        right: 20px;
+        background: rgba(255, 255, 255, 0.9);
+        padding: 10px;
+        border-radius: 5px;
+        font-size: 14px;
+        max-width: 250px;
+      }
+      #odontogram-modal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.8);
+        display: none;
+        justify-content: center;
+        align-items: center;
+        z-index: 1000;
+      }
+      #odontogram-image {
+        max-width: 90%;
+        max-height: 90%;
+        border-radius: 10px;
+        box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+      }
+      #close-modal {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+        background: #d32f2f;
+        color: white;
+        border: none;
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        font-size: 24px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #close-modal:hover {
+        background: #b71c1c;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="loading">
+      <div>🦷 Memuat ruang dokter gigi...</div>
+      <div id="progress-bar">
+        <div id="progress"></div>
+      </div>
+    </div>
+
+    <div id="info-panel">
+      <h3>Simulator Karies Gigi</h3>
+      <p>Karies tersisa: <span id="karies-count">3</span></p>
+      <p>Instruksi:</p>
+      <ol>
+        <li>Ambil alat dari meja (klik & tahan)</li>
+        <li>Arahkan ke gigi berkaries</li>
+        <li>Klik untuk menghilangkan karies</li>
+        <li>Lepas klik untuk meletakkan alat</li>
+      </ol>
+    </div>
+
+    <div id="cursor-info">
+      Klik & tahan mouse untuk mengambil alat
+    </div>
+
+    <div id="vr-info">
+      <strong>Mode VR:</strong> Gunakan controller untuk mengambil alat dan membersihkan karies
+    </div>
+
+    <!-- Modal untuk menampilkan gambar odontogram -->
+    <div id="odontogram-modal">
+      <button id="close-modal">×</button>
+      <img id="odontogram-image" src="assets/ondotogramgigi.jpg" alt="Odontogram Gigi">
+    </div>
+
+    <a-scene
+      background="color: #b7e9ff"
+      renderer="colorManagement: true"
+      vr-mode-ui="enabled: true"
+      loading-screen="enabled: false"
+    >
+      <!-- ====== ASET ====== -->
+      <a-assets>
+        <!-- Ruangan -->
+        <a-asset-item id="ruangModel" src="assets/ruanganbru.glb"></a-asset-item>
+
+        <!-- Alat-alat dokter gigi -->
+        <a-asset-item id="tool1" src="assets/toolnew1.glb"></a-asset-item>
+        <a-asset-item id="tool2" src="assets/toolnew2.glb"></a-asset-item>
+        <a-asset-item id="tool3" src="assets/toolnew3.glb"></a-asset-item>
+        <a-asset-item id="tool6" src="assets/toolnew6.glb"></a-asset-item>
+
+        <!-- Sikat gigi -->
+        <a-asset-item id="toothbrush" src="assets/toothbrushie.glb"></a-asset-item>
+
+        <!-- PASIEN (gigi sehat) -->
+        <a-asset-item id="patient" src="assets/gigisehat.glb"></a-asset-item>
+
+        <!-- Tekstur karies -->
+        <img id="kariesTex" src="assets/karang.png" crossorigin="anonymous">
+
+        <!-- Tekstur ondotogram -->
+        <img id="odontogramTex" src="assets/ondotogramgigi.jpg" crossorigin="anonymous">
+
+        <!-- Sound effects -->
+        <audio id="clickSound" src="https://cdn.aframe.io/360-image-gallery-boilerplate/audio/click.ogg" preload="auto"></audio>
+        <audio id="successSound" src="https://cdn.aframe.io/basic-guides/audio/spacewoosh.ogg" preload="auto"></audio>
+        <audio id="grabSound" src="https://cdn.aframe.io/360-image-gallery-boilerplate/audio/click.ogg" preload="auto"></audio>
+        <audio id="resetSound" src="https://cdn.aframe.io/basic-guides/audio/spacewoosh.ogg" preload="auto"></audio>
+      </a-assets>
+
+      <!-- ====== RUANG ====== -->
+      <a-entity id="ruang" gltf-model="#ruangModel" position="0 0 0" scale="1 1 1"></a-entity>
+
+      <!-- ====== CAHAYA ====== -->
+      <a-entity light="type: ambient; intensity: 0.6"></a-entity>
+      <a-entity light="type: directional; intensity: 1.0" position="0 5 3"></a-entity>
+
+      <!-- Odontogram Board -->
+      <a-entity
+        id="odontogram-board"
+        geometry="primitive: plane; width: 1.5; height: 1.0"
+        material="src: #odontogramTex; roughness: 1; metalness: 0"
+        position="3.863 4.791 4.215"
+        rotation="-11.810 28.610 0.000"
+        class="clickable"
+        odontogram-board
+      >
+        <!-- Border highlight -->
+        <a-entity
+          geometry="primitive: plane; width: 1.55; height: 1.05"
+          material="color: #FFFFFF; transparent: true; opacity: 0.5; side: double"
+          position="0 0 -0.01"
+        ></a-entity>
+        
+        <!-- Frame untuk papan -->
+        <a-entity
+          geometry="primitive: box; width: 1.6; height: 1.1; depth: 0.05"
+          material="color: #8B4513; roughness: 0.8; metalness: 0.2"
+          position="0 0 -0.03"
+        ></a-entity>
+      </a-entity>
+
+      <!-- PANEL INSTRUKSI STEP-BY-STEP untuk VR -->
+      <a-entity
+        id="instruction-panel"
+        geometry="primitive: plane; width: 1.2; height: 1.5"
+        material="color: #FFFFFF; opacity: 0.95; side: double"
+        position="5.188 6.732 4.217"
+        rotation="0 -8.950 0"
+        class="clickable"
+        instruction-panel
+      >
+        <!-- Header panel -->
+        <a-entity
+          geometry="primitive: plane; width: 1.2; height: 0.2"
+          material="color: #00475f"
+          position="0 0.65 0.01"
+        ></a-entity>
+        
+        <a-text
+          value="PANDUAN SIMULATOR"
+          position="0 0.65 0.02"
+          align="center"
+          color="#FFFFFF"
+          scale="0.8 0.8 0.8"
+          font="mozillavr"
+        ></a-text>
+
+        <!-- Konten instruksi -->
+        <a-text
+          value="Karies tersisa:"
+          position="-0.5 0.35 0.02"
+          align="left"
+          color="#00475f"
+          scale="0.4 0.4 0.4"
+        ></a-text>
+
+        <a-text
+          id="vr-karies-count"
+          value="3"
+          position="0.3 0.35 0.02"
+          align="left"
+          color="#d32f2f"
+          scale="0.4 0.4 0.4"
+        ></a-text>
+
+        <a-text
+          value="Langkah-langkah:"
+          position="-0.5 0.2 0.02"
+          align="left"
+          color="#00475f"
+          scale="0.4 0.4 0.4"
+        ></a-text>
+
+        <!-- Step 1 -->
+        <a-text
+          id="step1"
+          value="1. Ambil alat dari meja"
+          position="-0.5 0.05 0.02"
+          align="left"
+          color="#2E7D32"
+          scale="0.3 0.3 0.3"
+        ></a-text>
+
+        <!-- Step 2 -->
+        <a-text
+          id="step2"
+          value="2. Arahkan ke gigi berkaries"
+          position="-0.5 -0.05 0.02"
+          align="left"
+          color="#9E9E9E"
+          scale="0.3 0.3 0.3"
+        ></a-text>
+
+        <!-- Step 3 -->
+        <a-text
+          id="step3"
+          value="3. Klik untuk hilangkan karies"
+          position="-0.5 -0.15 0.02"
+          align="left"
+          color="#9E9E9E"
+          scale="0.3 0.3 0.3"
+        ></a-text>
+
+        <!-- Step 4 -->
+        <a-text
+          id="step4"
+          value="4. Lepas klik untuk letakkan"
+          position="-0.5 -0.25 0.02"
+          align="left"
+          color="#9E9E9E"
+          scale="0.3 0.3 0.3"
+        ></a-text>
+
+        <!-- Status progress -->
+        <a-text
+          id="progress-status"
+          value="Mulai dengan mengambil alat"
+          position="0 -0.4 0.02"
+          align="center"
+          color="#00475f"
+          scale="0.35 0.35 0.35"
+        ></a-text>
+
+        <!-- Border panel -->
+        <a-entity
+          geometry="primitive: plane; width: 1.25; height: 1.55"
+          material="color: #00475f; transparent: true; opacity: 0.3; side: double"
+          position="0 0 -0.01"
+        ></a-entity>
+      </a-entity>
+
+      <!-- TOMBOL RESET untuk VR -->
+      <a-entity
+        id="reset-button"
+        geometry="primitive: box; width: 0.4; height: 0.2; depth: 0.05"
+        material="color: #FF5722; roughness: 0.8; metalness: 0.2"
+        position="4.500 6.423 6.030"
+        rotation="0.000 -268.910 0.000"
+        class="clickable grabbable"
+        reset-button
+      >
+        <a-text
+          value="RESET"
+          position="0 0 0.03"
+          align="center"
+          color="#FFFFFF"
+          scale="0.8 0.8 0.8"
+        ></a-text>
+        
+        <!-- Highlight saat hover -->
+        <a-entity
+          geometry="primitive: box; width: 0.42; height: 0.22; depth: 0.01"
+          material="color: #FFFFFF; transparent: true; opacity: 0; side: double"
+          position="0 0 0.035"
+          class="reset-highlight"
+        ></a-entity>
+      </a-entity>
+
+      <!-- ====== RIG: KAMERA + CONTROLLER ====== -->
+      <a-entity id="rig" position="7 4.5 7.5">
+        <!-- Kamera player + cursor mouse untuk klik -->
+        <a-entity
+          id="camera"
+          camera
+          look-controls
+          position="16 5 0.7"
+          cursor="rayOrigin: mouse; fuse: false"
+          raycaster="objects: .clickable, .grabbable; far: 15"
+          mouse-grabber
+        >
+          <!-- Visual cursor -->
+          <a-ring
+            id="cursor"
+            color="#118A7E"
+            radius-inner="0.008"
+            radius-outer="0.012"
+            position="0 0 -1"
+          ></a-ring>
+        </a-entity>
+
+        <!-- Tangan kanan untuk VR -->
+        <a-entity
+          id="rightHand"
+          hand-controls="hand: right"
+          laser-controls="hand: right"
+          grab-component
+        ></a-entity>
+
+        <!-- Tangan kiri untuk VR -->
+        <a-entity
+          id="leftHand"
+          hand-controls="hand: left"
+          laser-controls="hand: left"
+          grab-component
+        ></a-entity>
+      </a-entity>
+      
+      <!-- ====== ALAT-ALAT DOKTER GIGI (bisa di-grab) ====== -->
+      <a-entity
+        id="alat1"
+        class="grabbable tool"
+        home-position="7.894 1.717 1.971"
+        home-rotation="0 45 0"
+        home-scale="0.5 0.5 0.5"
+        gltf-model="#tool1"
+        position="7.894 1.717 1.971"
+        rotation="0 45 0"
+        scale="1 1 1"
+        hover-highlight
+        grabbable-component
+      ></a-entity>
+
+      <a-entity
+        id="alat2"
+        class="grabbable tool"
+        home-position="8.777 0.846 5.925"
+        home-rotation="-0.003 45.738 0.000"
+        home-scale="0.677 0.600 1.453"
+        gltf-model="#tool2"
+        position="8.777 0.846 5.925"
+        rotation="-0.003 45.738 0.000"
+        scale="0.677 0.600 1.453"
+        hover-highlight
+        grabbable-component
+      ></a-entity>
+
+      <a-entity
+        id="alat3"
+        class="grabbable tool"
+        home-position="8.203 -0.208 5.812"
+        home-rotation="-0.003 44.962 0.001"
+        home-scale="0.600 0.600 0.818"
+        gltf-model="#tool3"
+        position="8.203 -0.208 5.812"
+        rotation="-0.003 44.962 0.001"
+        scale="0.600 0.600 0.818"
+        hover-highlight
+        grabbable-component
+      ></a-entity>
+
+      <a-entity
+        id="alat6"
+        class="grabbable tool"
+        home-position="6.435 2.595 5.475"
+        home-rotation="-0.003 40.638 0.002"
+        home-scale="0.600 0.600 1.216"
+        gltf-model="#tool6"
+        position="6.435 2.595 5.475"
+        rotation="-0.003 40.638 0.002"
+        scale="0.600 0.600 1.216"
+        hover-highlight
+        grabbable-component
+      ></a-entity>
+
+      <!-- Sikat gigi -->
+      <a-entity
+        id="toothbrushEntity"
+        class="grabbable tool"
+        home-position="1.1 1.0 -0.8"
+        home-rotation="0 45 0"
+        home-scale="0.3 0.3 0.3"
+        gltf-model="#toothbrush"
+        position="1.1 1.0 -0.8"
+        rotation="0 45 0"
+        scale="0.3 0.3 0.3"
+        hover-highlight
+        grabbable-component
+      ></a-entity>
+
+      <!-- ====== PASIEN (GIGI SEHAT + karies tekstur) ====== -->
+      <a-entity
+        id="patientModel"
+        gltf-model="#patient"
+        position="7.026 5.193 2.292"
+        rotation="-0.892 0.520 0.000"
+        scale="0.670 0.670 0.670"
+      >
+        <!-- Karies 1 (klik untuk hilang) -->
+        <a-entity
+          id="karies1"
+          class="clickable karies"
+          geometry="primitive: box; width: 0.15; height: 0.08; depth: 0.02"
+          material="src: #kariesTex; roughness: 1; metalness: 0; color: #ffffff"
+          position="-0.316 1.058 0.388"
+          rotation="10.000 0.000 5.000"
+          scale="5.450 8.330 5.350"
+          karies-remover
+          sound="src: #clickSound"
+          animation="property: material.opacity; from: 1; to: 0.5; dur: 500; startEvents: mouseenter"
+          animation__mouseleave="property: material.opacity; from: 0.5; to: 1; dur: 500; startEvents: mouseleave"
+        ></a-entity>
+
+        <!-- Karies 2 -->
+        <a-entity
+          id="karies2"
+          class="clickable karies"
+          geometry="primitive: box; width: 0.12; height: 0.06; depth: 0.02"
+          material="src: #kariesTex; roughness: 1; metalness: 0; color: #ffffff"
+          position="0.731 1.059 0.216"
+          rotation="-212.080 -15.380 -71.460"
+          scale="7.850 5.230 10.100"
+          karies-remover
+          sound="src: #clickSound"
+          animation="property: material.opacity; from: 1; to: 0.5; dur: 500; startEvents: mouseenter"
+          animation__mouseleave="property: material.opacity; from: 0.5; to: 1; dur: 500; startEvents: mouseleave"
+        ></a-entity>
+
+        <!-- Karies 3 -->
+        <a-entity
+          id="karies3"
+          class="clickable karies"
+          geometry="primitive: box; width: 0.14; height: 0.07; depth: 0.02"
+          material="src: #kariesTex; roughness: 1; metalness: 0; color: #ffffff"
+          position="0.110 1.116 -0.727"
+          rotation="8.000 -20.000 0.000"
+          scale="5.240 8.930 7.520"
+          karies-remover
+          sound="src: #clickSound"
+          animation="property: material.opacity; from: 1; to: 0.5; dur: 500; startEvents: mouseenter"
+          animation__mouseleave="property: material.opacity; from: 0.5; to: 1; dur: 500; startEvents: mouseleave"
+        ></a-entity>
+      </a-entity>
+
+      <!-- Partikel efek saat karies dihilangkan -->
+      <a-entity id="particle-system" particle-system="preset: dust; color: #FFFFFF; particleCount: 20"></a-entity>
+
+      <!-- LANGIT -->
+      <a-sky color="#d4f3ff"></a-sky>
+    </a-scene>
+
+    <script>
+      // Hilangkan overlay loading setelah scene siap
+      const loadingDiv = document.getElementById("loading");
+      const progressBar = document.getElementById("progress");
+      const kariesCount = document.getElementById("karies-count");
+      const cursorInfo = document.getElementById("cursor-info");
+      const vrInfo = document.getElementById("vr-info");
+      const odontogramModal = document.getElementById("odontogram-modal");
+      const odontogramImage = document.getElementById("odontogram-image");
+      const closeModal = document.getElementById("close-modal");
+      
+      let totalKaries = 3;
+      let removedKaries = 0;
+      let currentGrabbedTool = null;
+      let isVRMode = false;
+      let currentStep = 1;
+      let isToolGrabbed = false;
+      let isToolPointingToKaries = false;
+      
+      // Event listener untuk tombol close modal
+      closeModal.addEventListener('click', function() {
+        odontogramModal.style.display = 'none';
+      });
+
+      // Tutup modal ketika klik di luar gambar
+      odontogramModal.addEventListener('click', function(event) {
+        if (event.target === odontogramModal) {
+          odontogramModal.style.display = 'none';
+        }
+      });
+
+      // Handle error gambar odontogram
+      odontogramImage.onerror = function() {
+        console.error('Gambar odontogram tidak ditemukan:', this.src);
+        alert('Gambar odontogram tidak ditemukan. Pastikan file "odontogramgigi.jpg" ada di folder assets/');
+      };
+
+      // Simulasi loading progress
+      let progress = 0;
+      const progressInterval = setInterval(() => {
+        progress += Math.random() * 10;
+        if (progress > 100) progress = 100;
+        progressBar.style.width = progress + '%';
+        
+        if (progress >= 100) {
+          clearInterval(progressInterval);
+        }
+      }, 200);
+      
+      document.querySelector("a-scene").addEventListener("loaded", function () {
+        setTimeout(() => {
+          if (loadingDiv) {
+            loadingDiv.style.display = "none";
+          }
+        }, 1000);
+      });
+
+      // Deteksi mode VR
+      document.querySelector('a-scene').addEventListener('enter-vr', function () {
+        isVRMode = true;
+        console.log('VR mode aktif');
+        if (vrInfo) {
+          vrInfo.textContent = 'Mode VR aktif - Gunakan controller untuk interaksi';
+          vrInfo.style.background = '#4CAF50';
+          vrInfo.style.color = 'white';
+        }
+      });
+
+      document.querySelector('a-scene').addEventListener('exit-vr', function () {
+        isVRMode = false;
+        console.log('VR mode non-aktif');
+        if (vrInfo) {
+          vrInfo.textContent = 'Mode VR: Gunakan controller untuk mengambil alat dan membersihkan karies';
+          vrInfo.style.background = 'rgba(255, 255, 255, 0.9)';
+          vrInfo.style.color = 'black';
+        }
+      });
+
+      // Komponen untuk tombol reset
+      AFRAME.registerComponent('reset-button', {
+        init: function () {
+          const el = this.el;
+          
+          // Highlight saat hover
+          el.addEventListener('mouseenter', function() {
+            const highlight = el.querySelector('.reset-highlight');
+            if (highlight) {
+              highlight.setAttribute('material', 'opacity', 0.3);
+            }
+            
+            const cursor = document.getElementById('cursor');
+            if (cursor) {
+              cursor.setAttribute('color', '#FF6B6B');
+              cursor.setAttribute('scale', '1.5 1.5 1');
+            }
+          });
+
+          el.addEventListener('mouseleave', function() {
+            const highlight = el.querySelector('.reset-highlight');
+            if (highlight) {
+              highlight.setAttribute('material', 'opacity', 0);
+            }
+            
+            const cursor = document.getElementById('cursor');
+            if (cursor) {
+              cursor.setAttribute('color', '#118A7E');
+              cursor.setAttribute('scale', '1 1 1');
+            }
+          });
+          
+          // Event klik untuk reset
+          el.addEventListener('click', function() {
+            resetSimulation();
+          });
+        }
+      });
+
+      // Fungsi untuk mereset simulasi
+      function resetSimulation() {
+        console.log('Mereset simulasi...');
+        
+        // Reset counter karies
+        removedKaries = 0;
+        kariesCount.textContent = totalKaries;
+        
+        // Reset langkah-langkah
+        currentStep = 1;
+        isToolGrabbed = false;
+        isToolPointingToKaries = false;
+        
+        // Update UI
+        updateVRInstructions();
+        updateVRSteps();
+        
+        // Hapus semua karies yang ada
+        const patientModel = document.getElementById('patientModel');
+        const existingKaries = patientModel.querySelectorAll('.karies');
+        existingKaries.forEach(karies => {
+          patientModel.removeChild(karies);
+        });
+        
+        // Kembalikan semua alat ke posisi awal
+        const tools = document.querySelectorAll('.tool');
+        tools.forEach(tool => {
+          const homePosition = tool.components['home-position'];
+          if (homePosition) {
+            homePosition.returnHome();
+          }
+        });
+        
+        // Buat ulang karies
+        createKaries();
+        
+        // Mainkan suara reset
+        const resetSound = document.getElementById('resetSound');
+        if (resetSound) {
+          resetSound.play();
+        }
+        
+        // Hapus pesan sukses jika ada
+        const successText = document.querySelector('a-text[value="Selamat! Semua karies telah dibersihkan!"]');
+        if (successText) {
+          successText.parentNode.removeChild(successText);
+        }
+        
+        console.log('Simulasi telah direset');
+      }
+
+      // Fungsi untuk membuat karies
+      function createKaries() {
+        const patientModel = document.getElementById('patientModel');
+        
+        // Karies 1
+        const karies1 = document.createElement('a-entity');
+        karies1.setAttribute('id', 'karies1');
+        karies1.setAttribute('class', 'clickable karies');
+        karies1.setAttribute('geometry', 'primitive: box; width: 0.15; height: 0.08; depth: 0.02');
+        karies1.setAttribute('material', 'src: #kariesTex; roughness: 1; metalness: 0; color: #ffffff');
+        karies1.setAttribute('position', '-0.316 1.058 0.388');
+        karies1.setAttribute('rotation', '10.000 0.000 5.000');
+        karies1.setAttribute('scale', '5.450 8.330 5.350');
+        karies1.setAttribute('karies-remover', '');
+        karies1.setAttribute('sound', 'src: #clickSound');
+        karies1.setAttribute('animation', 'property: material.opacity; from: 1; to: 0.5; dur: 500; startEvents: mouseenter');
+        karies1.setAttribute('animation__mouseleave', 'property: material.opacity; from: 0.5; to: 1; dur: 500; startEvents: mouseleave');
+        patientModel.appendChild(karies1);
+
+        // Karies 2
+        const karies2 = document.createElement('a-entity');
+        karies2.setAttribute('id', 'karies2');
+        karies2.setAttribute('class', 'clickable karies');
+        karies2.setAttribute('geometry', 'primitive: box; width: 0.12; height: 0.06; depth: 0.02');
+        karies2.setAttribute('material', 'src: #kariesTex; roughness: 1; metalness: 0; color: #ffffff');
+        karies2.setAttribute('position', '0.731 1.059 0.216');
+        karies2.setAttribute('rotation', '-212.080 -15.380 -71.460');
+        karies2.setAttribute('scale', '7.850 5.230 10.100');
+        karies2.setAttribute('karies-remover', '');
+        karies2.setAttribute('sound', 'src: #clickSound');
+        karies2.setAttribute('animation', 'property: material.opacity; from: 1; to: 0.5; dur: 500; startEvents: mouseenter');
+        karies2.setAttribute('animation__mouseleave', 'property: material.opacity; from: 0.5; to: 1; dur: 500; startEvents: mouseleave');
+        patientModel.appendChild(karies2);
+
+        // Karies 3
+        const karies3 = document.createElement('a-entity');
+        karies3.setAttribute('id', 'karies3');
+        karies3.setAttribute('class', 'clickable karies');
+        karies3.setAttribute('geometry', 'primitive: box; width: 0.14; height: 0.07; depth: 0.02');
+        karies3.setAttribute('material', 'src: #kariesTex; roughness: 1; metalness: 0; color: #ffffff');
+        karies3.setAttribute('position', '0.110 1.116 -0.727');
+        karies3.setAttribute('rotation', '8.000 -20.000 0.000');
+        karies3.setAttribute('scale', '5.240 8.930 7.520');
+        karies3.setAttribute('karies-remover', '');
+        karies3.setAttribute('sound', 'src: #clickSound');
+        karies3.setAttribute('animation', 'property: material.opacity; from: 1; to: 0.5; dur: 500; startEvents: mouseenter');
+        karies3.setAttribute('animation__mouseleave', 'property: material.opacity; from: 0.5; to: 1; dur: 500; startEvents: mouseleave');
+        patientModel.appendChild(karies3);
+      }
+
+      // Komponen untuk panel instruksi
+      AFRAME.registerComponent('instruction-panel', {
+        init: function () {
+          const el = this.el;
+          
+          // Highlight saat hover
+          el.addEventListener('mouseenter', function() {
+            const cursor = document.getElementById('cursor');
+            if (cursor) {
+              cursor.setAttribute('color', '#FF6B6B');
+              cursor.setAttribute('scale', '1.5 1.5 1');
+            }
+          });
+
+          el.addEventListener('mouseleave', function() {
+            const cursor = document.getElementById('cursor');
+            if (cursor) {
+              cursor.setAttribute('color', '#118A7E');
+              cursor.setAttribute('scale', '1 1 1');
+            }
+          });
+        }
+      });
+
+      // Fungsi untuk update panel instruksi di VR
+      function updateVRInstructions() {
+        const vrKariesCount = document.getElementById('vr-karies-count');
+        const progressStatus = document.getElementById('progress-status');
+        
+        if (vrKariesCount) {
+          vrKariesCount.setAttribute('value', (totalKaries - removedKaries).toString());
+        }
+        
+        if (progressStatus) {
+          if (removedKaries === 0) {
+            progressStatus.setAttribute('value', 'Mulai dengan mengambil alat');
+            progressStatus.setAttribute('color', '#00475f');
+          } else if (removedKaries < totalKaries) {
+            progressStatus.setAttribute('value', `Lanjutkan! ${totalKaries - removedKaries} karies tersisa`);
+            progressStatus.setAttribute('color', '#FF9800');
+          } else {
+            progressStatus.setAttribute('value', 'Selamat! Semua karies telah dibersihkan!');
+            progressStatus.setAttribute('color', '#4CAF50');
+          }
+        }
+      }
+
+      // Fungsi untuk update langkah-langkah di VR
+      function updateVRSteps() {
+        const step1 = document.getElementById('step1');
+        const step2 = document.getElementById('step2');
+        const step3 = document.getElementById('step3');
+        const step4 = document.getElementById('step4');
+        
+        // Reset semua langkah
+        step1.setAttribute('color', '#9E9E9E');
+        step2.setAttribute('color', '#9E9E9E');
+        step3.setAttribute('color', '#9E9E9E');
+        step4.setAttribute('color', '#9E9E9E');
+        
+        // Highlight langkah aktif
+        if (currentStep === 1) {
+          step1.setAttribute('color', '#2E7D32');
+        } else if (currentStep === 2) {
+          step2.setAttribute('color', '#2E7D32');
+        } else if (currentStep === 3) {
+          step3.setAttribute('color', '#2E7D32');
+        } else if (currentStep === 4) {
+          step4.setAttribute('color', '#2E7D32');
+        }
+      }
+
+      // Komponen: karies hilang saat di-klik
+      AFRAME.registerComponent("karies-remover", {
+        init: function () {
+          const el = this.el;
+          
+          el.addEventListener("click", function (evt) {
+            // Hanya bisa menghilangkan karies jika sedang memegang alat
+            if (!currentGrabbedTool && !isVRMode) return;
+            
+            // Dapatkan posisi karies untuk efek partikel
+            const position = el.getAttribute('position');
+            
+            // Pindahkan partikel ke posisi karies
+            const particleSystem = document.getElementById('particle-system');
+            particleSystem.setAttribute('position', {
+              x: position.x,
+              y: position.y,
+              z: position.z
+            });
+            
+            // Mainkan efek partikel
+            particleSystem.emit('play');
+            
+            // Hilangkan karies dengan animasi
+            el.setAttribute('animation', {
+              property: 'scale',
+              to: '0 0 0',
+              dur: 300,
+              easing: 'easeInQuad'
+            });
+            
+            setTimeout(() => {
+              if (el.parentNode) {
+                el.parentNode.removeChild(el);
+              }
+              
+              // Update counter
+              removedKaries++;
+              kariesCount.textContent = totalKaries - removedKaries;
+              
+              // Update panel instruksi VR
+              updateVRInstructions();
+              
+              // Update langkah-langkah
+              if (isToolPointingToKaries) {
+                currentStep = 4; // Pindah ke langkah 4 (meletakkan alat)
+                updateVRSteps();
+              }
+              
+              // Cek apakah semua karies sudah hilang
+              if (removedKaries >= totalKaries) {
+                // Tampilkan pesan sukses
+                const successText = document.createElement('a-text');
+                successText.setAttribute('value', 'Selamat! Semua karies telah dibersihkan!');
+                successText.setAttribute('position', '9.589 8,163 -0,292');
+                successText.setAttribute('align', 'center');
+                successText.setAttribute('color', '#00475f');
+                successText.setAttribute('scale', '1.5 1.5 1.5');
+                document.querySelector('a-scene').appendChild(successText);
+                
+                // Mainkan suara sukses
+                const successSound = document.getElementById('successSound');
+                if (successSound) {
+                  successSound.play();
+                }
+              }
+              
+              console.log("Karies hilang dengan klik!");
+            }, 300);
+          });
+        }
+      });
+
+      // Komponen untuk mengambil alat dengan MOUSE
+      AFRAME.registerComponent('mouse-grabber', {
+        init: function () {
+          this.grabbedEl = null;
+          this.isGrabbing = false;
+          this.toolContainer = null;
+          this.camera = this.el;
+          
+          this.onMouseDown = this.onMouseDown.bind(this);
+          this.onMouseUp = this.onMouseUp.bind(this);
+          
+          // Event listeners untuk mouse
+          this.el.sceneEl.canvas.addEventListener('mousedown', this.onMouseDown);
+          this.el.sceneEl.canvas.addEventListener('mouseup', this.onMouseUp);
+          
+          console.log('Mouse grabber initialized');
+        },
+        
+        onMouseDown: function (evt) {
+          if (this.isGrabbing) return;
+          
+          const intersections = this.camera.components.raycaster.intersections;
+          
+          if (intersections.length > 0) {
+            const intersectedEl = intersections[0].object.el;
+            
+            if (intersectedEl && intersectedEl.classList.contains('grabbable')) {
+              this.grabTool(intersectedEl);
+            }
+          }
+        },
+        
+        onMouseUp: function (evt) {
+          if (this.isGrabbing && this.grabbedEl) {
+            this.releaseTool();
+          }
+        },
+        
+        grabTool: function(toolEl) {
+          this.grabbedEl = toolEl;
+          this.isGrabbing = true;
+          currentGrabbedTool = toolEl.id;
+          isToolGrabbed = true;
+          
+          // Update langkah-langkah
+          currentStep = 2; // Pindah ke langkah 2 (mengarahkan ke karies)
+          updateVRSteps();
+          
+          // Simpan transformasi asli sebelum mengambil
+          this.originalParent = toolEl.parentNode;
+          this.originalPosition = toolEl.getAttribute('position').clone();
+          this.originalRotation = toolEl.getAttribute('rotation').clone();
+          this.originalScale = toolEl.getAttribute('scale').clone();
+          
+          // Buat entity baru sebagai wadah untuk alat
+          this.toolContainer = document.createElement('a-entity');
+          this.toolContainer.setAttribute('id', 'tool-container');
+          this.toolContainer.setAttribute('position', '0.3 -0.3 -0.8');
+          
+          // Pindahkan alat ke wadah baru
+          this.originalParent.removeChild(toolEl);
+          this.toolContainer.appendChild(toolEl);
+          
+          // Reset transformasi alat relatif terhadap wadah
+          toolEl.setAttribute('position', '0 0 0');
+          toolEl.setAttribute('rotation', '0 0 0');
+          toolEl.setAttribute('scale', '1 1 1');
+          
+          // Tambahkan wadah ke kamera
+          this.camera.appendChild(this.toolContainer);
+          
+          // Update UI
+          this.updateUI(true, toolEl.id);
+          
+          // Update panel instruksi
+          updateVRInstructions();
+          
+          // Mainkan suara mengambil
+          const grabSound = document.getElementById('grabSound');
+          if (grabSound) {
+            grabSound.play();
+          }
+          
+          console.log('Alat diambil:', toolEl.id);
+        },
+        
+        releaseTool: function() {
+          if (!this.grabbedEl || !this.toolContainer) return;
+          
+          const toolEl = this.grabbedEl;
+          
+          // Hitung posisi dunia untuk alat
+          const worldPosition = new THREE.Vector3();
+          toolEl.object3D.getWorldPosition(worldPosition);
+          
+          const worldRotation = new THREE.Euler();
+          worldRotation.setFromRotationMatrix(toolEl.object3D.matrixWorld);
+          
+          // Kembalikan alat ke scene utama
+          this.toolContainer.removeChild(toolEl);
+          this.originalParent.appendChild(toolEl);
+          
+          // Set posisi dan rotasi dunia
+          toolEl.setAttribute('position', worldPosition);
+          toolEl.setAttribute('rotation', {
+            x: THREE.Math.radToDeg(worldRotation.x),
+            y: THREE.Math.radToDeg(worldRotation.y),
+            z: THREE.Math.radToDeg(worldRotation.z)
+          });
+          toolEl.setAttribute('scale', this.originalScale);
+          
+          // Hapus container
+          this.camera.removeChild(this.toolContainer);
+          this.toolContainer = null;
+          
+          // Kembalikan ke posisi awal jika terlalu jauh
+          const homePosition = toolEl.components['home-position'];
+          if (homePosition) {
+            const currentPos = toolEl.getAttribute('position');
+            const homePos = homePosition.homePosition;
+            const distance = Math.sqrt(
+              Math.pow(currentPos.x - homePos.x, 2) +
+              Math.pow(currentPos.y - homePos.y, 2) +
+              Math.pow(currentPos.z - homePos.z, 2)
+            );
+            
+            if (distance > 4) {
+              homePosition.returnHome();
+            }
+          }
+          
+          this.updateUI(false);
+          console.log('Alat dilepas:', this.grabbedEl.id);
+          
+          this.grabbedEl = null;
+          this.isGrabbing = false;
+          currentGrabbedTool = null;
+          isToolGrabbed = false;
+          
+          // Reset langkah-langkah jika belum selesai
+          if (removedKaries < totalKaries) {
+            currentStep = 1; // Kembali ke langkah 1 (mengambil alat)
+            updateVRSteps();
+          }
+        },
+        
+        updateUI: function(isGrabbing, toolId = '') {
+          if (cursorInfo) {
+            if (isGrabbing) {
+              cursorInfo.textContent = `Memegang: ${toolId} - Lepas klik untuk meletakkan`;
+              cursorInfo.style.background = '#118A7E';
+              cursorInfo.style.color = 'white';
+            } else {
+              cursorInfo.textContent = 'Klik & tahan mouse untuk mengambil alat';
+              cursorInfo.style.background = 'rgba(255, 255, 255, 0.9)';
+              cursorInfo.style.color = 'black';
+            }
+          }
+        },
+        
+        tick: function() {
+          if (this.isGrabbing && this.toolContainer) {
+            const cameraRotation = this.camera.getAttribute('rotation');
+            this.toolContainer.setAttribute('rotation', {
+              x: 0,
+              y: cameraRotation.y,
+              z: 0
+            });
+            
+            // Deteksi apakah alat mengarah ke karies
+            const raycaster = this.camera.components.raycaster;
+            const intersections = raycaster.intersections;
+            
+            let pointingToKaries = false;
+            for (let i = 0; i < intersections.length; i++) {
+              const intersectedEl = intersections[i].object.el;
+              if (intersectedEl && intersectedEl.classList.contains('karies')) {
+                pointingToKaries = true;
+                break;
+              }
+            }
+            
+            // Update status jika alat mengarah ke karies
+            if (pointingToKaries && !isToolPointingToKaries) {
+              isToolPointingToKaries = true;
+              currentStep = 3; // Pindah ke langkah 3 (menghilangkan karies)
+              updateVRSteps();
+            } else if (!pointingToKaries && isToolPointingToKaries) {
+              isToolPointingToKaries = false;
+              currentStep = 2; // Kembali ke langkah 2 (mengarahkan ke karies)
+              updateVRSteps();
+            }
+          }
+        },
+        
+        remove: function () {
+          this.el.sceneEl.canvas.removeEventListener('mousedown', this.onMouseDown);
+          this.el.sceneEl.canvas.removeEventListener('mouseup', this.onMouseUp);
+        }
+      });
+
+      // Komponen untuk objek yang bisa diambil
+      AFRAME.registerComponent('grabbable-component', {
+        init: function () {
+          this.el.addEventListener('mouseenter', () => {
+            const cursor = document.getElementById('cursor');
+            if (cursor && !currentGrabbedTool) {
+              cursor.setAttribute('color', '#FF6B6B');
+              cursor.setAttribute('scale', '1.5 1.5 1');
+            }
+          });
+          
+          this.el.addEventListener('mouseleave', () => {
+            const cursor = document.getElementById('cursor');
+            if (cursor && !currentGrabbedTool) {
+              cursor.setAttribute('color', '#118A7E');
+              cursor.setAttribute('scale', '1 1 1');
+            }
+          });
+        }
+      });
+
+      // Komponen untuk menyimpan posisi awal
+      AFRAME.registerComponent('home-position', {
+        schema: {
+          position: {type: 'vec3'},
+          rotation: {type: 'vec3'},
+          scale: {type: 'vec3'}
+        },
+        
+        init: function () {
+          this.homePosition = this.data.position ? 
+            this.data.position : 
+            this.el.getAttribute('position');
+            
+          this.homeRotation = this.data.rotation ? 
+            this.data.rotation : 
+            this.el.getAttribute('rotation');
+            
+          this.homeScale = this.data.scale ? 
+            this.data.scale : 
+            this.el.getAttribute('scale');
+        },
+        
+        returnHome: function () {
+          this.el.setAttribute('animation', {
+            property: 'position',
+            to: {
+              x: this.homePosition.x,
+              y: this.homePosition.y,
+              z: this.homePosition.z
+            },
+            dur: 500,
+            easing: 'easeOutQuad'
+          });
+          
+          this.el.setAttribute('animation__rotation', {
+            property: 'rotation',
+            to: {
+              x: this.homeRotation.x,
+              y: this.homeRotation.y,
+              z: this.homeRotation.z
+            },
+            dur: 500,
+            easing: 'easeOutQuad'
+          });
+          
+          this.el.setAttribute('animation__scale', {
+            property: 'scale',
+            to: {
+              x: this.homeScale.x,
+              y: this.homeScale.y,
+              z: this.homeScale.z
+            },
+            dur: 500,
+            easing: 'easeOutQuad'
+          });
+        }
+      });
+
+      // Komponen untuk highlight saat hover
+      AFRAME.registerComponent('hover-highlight', {
+        init: function () {
+          this.originalScale = this.el.getAttribute('scale').clone();
+          
+          this.onMouseEnter = this.onMouseEnter.bind(this);
+          this.onMouseLeave = this.onMouseLeave.bind(this);
+          
+          this.el.addEventListener('mouseenter', this.onMouseEnter);
+          this.el.addEventListener('mouseleave', this.onMouseLeave);
+        },
+        
+        onMouseEnter: function () {
+          if (!currentGrabbedTool) {
+            this.el.setAttribute('animation', {
+              property: 'scale',
+              to: {
+                x: this.originalScale.x * 1.1,
+                y: this.originalScale.y * 1.1,
+                z: this.originalScale.z * 1.1
+              },
+              dur: 200
+            });
+          }
+        },
+        
+        onMouseLeave: function () {
+          if (!currentGrabbedTool) {
+            this.el.setAttribute('animation', {
+              property: 'scale',
+              to: this.originalScale,
+              dur: 200
+            });
+          }
+        }
+      });
+
+      // Sistem partikel sederhana untuk efek menghilangkan karies
+      AFRAME.registerComponent('particle-system', {
+        schema: {
+          preset: {type: 'string', default: 'default'},
+          color: {type: 'color', default: '#FFFFFF'},
+          particleCount: {type: 'number', default: 10}
+        },
+        
+        init: function () {
+          this.particles = [];
+          this.createParticles();
+          
+          this.el.addEventListener('play', () => {
+            this.animateParticles();
+          });
+        },
+        
+        createParticles: function () {
+          for (let i = 0; i < this.data.particleCount; i++) {
+            const particle = document.createElement('a-sphere');
+            particle.setAttribute('radius', 0.02);
+            particle.setAttribute('color', this.data.color);
+            particle.setAttribute('position', '0 0 0');
+            particle.setAttribute('visible', 'false');
+            this.el.appendChild(particle);
+            this.particles.push(particle);
+          }
+        },
+        
+        animateParticles: function () {
+          this.particles.forEach((particle, index) => {
+            particle.setAttribute('visible', 'true');
+            
+            const x = (Math.random() - 0.5) * 0.5;
+            const y = (Math.random() - 0.5) * 0.5;
+            const z = (Math.random() - 0.5) * 0.5;
+            
+            particle.setAttribute('animation', {
+              property: 'position',
+              to: `${x} ${y} ${z}`,
+              dur: 1000,
+              easing: 'easeOutQuad'
+            });
+            
+            particle.setAttribute('animation__scale', {
+              property: 'scale',
+              to: '0 0 0',
+              dur: 1000,
+              easing: 'easeOutQuad'
+            });
+            
+            setTimeout(() => {
+              particle.setAttribute('visible', 'false');
+              particle.setAttribute('scale', '1 1 1');
+              particle.setAttribute('position', '0 0 0');
+              particle.removeAttribute('animation');
+              particle.removeAttribute('animation__scale');
+            }, 1000);
+          });
+        }
+      });
+
+      // Komponen untuk mengambil alat di VR
+      AFRAME.registerComponent('grab-component', {
+        init: function () {
+          this.isGrabbed = false;
+          this.grabbedEl = null;
+          this.originalParent = null;
+          this.originalPosition = null;
+          this.originalRotation = null;
+          this.originalScale = null;
+          
+          this.onGrabStart = this.onGrabStart.bind(this);
+          this.onGrabEnd = this.onGrabEnd.bind(this);
+          
+          this.el.addEventListener('grab-start', this.onGrabStart);
+          this.el.addEventListener('grab-end', this.onGrabEnd);
+        },
+        
+        onGrabStart: function (evt) {
+          const intersections = evt.detail.intersections;
+          
+          if (intersections.length > 0) {
+            const intersectedEl = intersections[0].object.el;
+            
+            if (intersectedEl && intersectedEl.classList.contains('grabbable') && !this.isGrabbed) {
+              this.grabTool(intersectedEl);
+            }
+          }
+        },
+        
+        onGrabEnd: function (evt) {
+          if (this.isGrabbed && this.grabbedEl) {
+            this.releaseTool();
+          }
+        },
+        
+        grabTool: function(toolEl) {
+          this.grabbedEl = toolEl;
+          this.isGrabbed = true;
+          currentGrabbedTool = toolEl.id;
+          isToolGrabbed = true;
+          
+          // Update langkah-langkah
+          currentStep = 2; // Pindah ke langkah 2 (mengarahkan ke karies)
+          updateVRSteps();
+          
+          // Simpan transformasi asli sebelum mengambil
+          this.originalParent = toolEl.parentNode;
+          this.originalPosition = toolEl.getAttribute('position').clone();
+          this.originalRotation = toolEl.getAttribute('rotation').clone();
+          this.originalScale = toolEl.getAttribute('scale').clone();
+          
+          // Pindahkan alat ke tangan
+          this.originalParent.removeChild(toolEl);
+          this.el.appendChild(toolEl);
+          
+          // Reset transformasi alat relatif terhadap tangan
+          toolEl.setAttribute('position', '0 0 0');
+          toolEl.setAttribute('rotation', '0 0 0');
+          toolEl.setAttribute('scale', '1 1 1');
+          
+          // Update panel instruksi
+          updateVRInstructions();
+          
+          // Mainkan suara mengambil
+          const grabSound = document.getElementById('grabSound');
+          if (grabSound) {
+            grabSound.play();
+          }
+          
+          console.log('Alat diambil di VR:', toolEl.id);
+        },
+        
+        releaseTool: function() {
+          if (!this.grabbedEl) return;
+          
+          const toolEl = this.grabbedEl;
+          
+          // Hitung posisi dunia untuk alat
+          const worldPosition = new THREE.Vector3();
+          toolEl.object3D.getWorldPosition(worldPosition);
+          
+          const worldRotation = new THREE.Euler();
+          worldRotation.setFromRotationMatrix(toolEl.object3D.matrixWorld);
+          
+          // Kembalikan alat ke scene utama
+          this.el.removeChild(toolEl);
+          this.originalParent.appendChild(toolEl);
+          
+          // Set posisi dan rotasi dunia
+          toolEl.setAttribute('position', worldPosition);
+          toolEl.setAttribute('rotation', {
+            x: THREE.Math.radToDeg(worldRotation.x),
+            y: THREE.Math.radToDeg(worldRotation.y),
+            z: THREE.Math.radToDeg(worldRotation.z)
+          });
+          toolEl.setAttribute('scale', this.originalScale);
+          
+          // Kembalikan ke posisi awal jika terlalu jauh
+          const homePosition = toolEl.components['home-position'];
+          if (homePosition) {
+            const currentPos = toolEl.getAttribute('position');
+            const homePos = homePosition.homePosition;
+            const distance = Math.sqrt(
+              Math.pow(currentPos.x - homePos.x, 2) +
+              Math.pow(currentPos.y - homePos.y, 2) +
+              Math.pow(currentPos.z - homePos.z, 2)
+            );
+            
+            if (distance > 4) {
+              homePosition.returnHome();
+            }
+          }
+          
+          console.log('Alat dilepas di VR:', this.grabbedEl.id);
+          
+          this.grabbedEl = null;
+          this.isGrabbed = false;
+          currentGrabbedTool = null;
+          isToolGrabbed = false;
+          
+          // Reset langkah-langkah jika belum selesai
+          if (removedKaries < totalKaries) {
+            currentStep = 1; // Kembali ke langkah 1 (mengambil alat)
+            updateVRSteps();
+          }
+        },
+        
+        tick: function() {
+          if (this.isGrabbed && this.grabbedEl) {
+            // Deteksi apakah alat mengarah ke karies
+            const raycaster = this.el.components['laser-controls'].raycaster;
+            const intersections = raycaster.intersections;
+            
+            let pointingToKaries = false;
+            for (let i = 0; i < intersections.length; i++) {
+              const intersectedEl = intersections[i].object.el;
+              if (intersectedEl && intersectedEl.classList.contains('karies')) {
+                pointingToKaries = true;
+                break;
+              }
+            }
+            
+            // Update status jika alat mengarah ke karies
+            if (pointingToKaries && !isToolPointingToKaries) {
+              isToolPointingToKaries = true;
+              currentStep = 3; // Pindah ke langkah 3 (menghilangkan karies)
+              updateVRSteps();
+            } else if (!pointingToKaries && isToolPointingToKaries) {
+              isToolPointingToKaries = false;
+              currentStep = 2; // Kembali ke langkah 2 (mengarahkan ke karies)
+              updateVRSteps();
+            }
+          }
+        }
+      });
+
+AFRAME.registerComponent("drag-look", {
+  schema: {speed: {default: 1}},
+  init: function () {
+    this.mouseDown = false;
+    this.lastX = 0;
+    this.lastY = 0;
+
+    window.addEventListener("mousedown", e => {
+      this.mouseDown = true;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+    });
+
+    window.addEventListener("mouseup", () => {
+      this.mouseDown = false;
+    });
+
+    window.addEventListener("mousemove", e => {
+      if (!this.mouseDown) return;
+
+      let movementX = e.clientX - this.lastX;
+      let movementY = e.clientY - this.lastY;
+
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+
+      let rotation = this.el.getAttribute("rotation");
+      rotation.y -= movementX * 0.3 * this.data.speed;
+      rotation.x -= movementY * 0.3 * this.data.speed;
+
+      rotation.x = Math.max(-60, Math.min(60, rotation.x));
+
+      this.el.setAttribute("rotation", rotation);
+    });
+  }
+});
+</script>
+</body>
+</html>
